@@ -20,6 +20,10 @@
 
 signature DSP =
 sig
+  (* Raised by the biquad designers, `freqResponse` and `Fir.highpass` when a
+     parameter is out of range; the string says which one. *)
+  exception BadParam of string
+
   (* ---- Window functions (real array of length n) ---- *)
   structure Window :
   sig
@@ -41,7 +45,8 @@ sig
     (* Design parameters. `cutoff` is the corner/center frequency in Hz, `q`
        the quality factor (0.707 ~ Butterworth), `gainDb` the peak/shelf gain
        in decibels (used only by peakingEq/lowShelf/highShelf), `rate` the
-       sample rate in Hz. *)
+       sample rate in Hz. Every designer raises `BadParam` unless `rate > 0`,
+       `0 < cutoff < rate/2` and `q > 0`. *)
     type spec = { cutoff : real, q : real, gainDb : real, rate : int }
 
     val lowpass   : spec -> coeffs
@@ -57,7 +62,7 @@ sig
     val apply : coeffs -> real array -> real array
 
     (* Evaluate H(e^jw) at `freq` Hz: |H| and arg H (radians) where
-       w = 2*pi*freq/rate. *)
+       w = 2*pi*freq/rate. Raises `BadParam` unless `rate > 0`. *)
     val freqResponse : coeffs -> { freq : real, rate : int }
                               -> { magnitude : real, phase : real }
   end
@@ -66,7 +71,8 @@ sig
   structure Fir :
   sig
     (* Windowed-sinc designs returning `taps` coefficients. lowpass is
-       normalized to unity DC gain. *)
+       normalized to unity DC gain. highpass raises `BadParam` unless `taps`
+       is odd: a symmetric even-length FIR is always zero at Nyquist. *)
     val lowpass  : { cutoff : real, taps : int, window : Window.kind, rate : int }
                    -> real array
     val highpass : { cutoff : real, taps : int, window : Window.kind, rate : int }

@@ -5,6 +5,8 @@
 
 structure Dsp :> DSP =
 struct
+  exception BadParam of string
+
   structure C = Complex
 
   val pi = Math.pi
@@ -96,39 +98,54 @@ struct
                     a0 : real, a1 : real, a2 : real }
     type spec = { cutoff : real, q : real, gainDb : real, rate : int }
 
+    (* Reject parameters that give an unstable or NaN filter. Written so that a
+       NaN cutoff or q fails the test too. *)
+    fun checked (sp as { cutoff, q, rate, ... } : spec) =
+      if rate <= 0 then raise BadParam "Biquad: rate must be positive"
+      else if not (cutoff > 0.0 andalso cutoff < real rate / 2.0) then
+        raise BadParam "Biquad: cutoff must be between 0 and rate/2"
+      else if not (q > 0.0) then raise BadParam "Biquad: q must be positive"
+      else sp
+
     (* common intermediate quantities *)
     fun omega ({ cutoff, rate, ... } : spec) = 2.0 * pi * cutoff / real rate
     fun alphaOf (sp as { q, ... } : spec) = Math.sin (omega sp) / (2.0 * q)
     fun ampOf ({ gainDb, ... } : spec) = Math.pow (10.0, gainDb / 40.0)
 
     fun lowpass sp =
-      let val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
+      let val sp = checked sp
+          val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
       in { b0 = (1.0 - c) / 2.0, b1 = 1.0 - c, b2 = (1.0 - c) / 2.0,
            a0 = 1.0 + al, a1 = ~2.0 * c, a2 = 1.0 - al } end
 
     fun highpass sp =
-      let val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
+      let val sp = checked sp
+          val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
       in { b0 = (1.0 + c) / 2.0, b1 = ~(1.0 + c), b2 = (1.0 + c) / 2.0,
            a0 = 1.0 + al, a1 = ~2.0 * c, a2 = 1.0 - al } end
 
     fun bandpass sp =
-      let val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
+      let val sp = checked sp
+          val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
       in { b0 = al, b1 = 0.0, b2 = ~al,
            a0 = 1.0 + al, a1 = ~2.0 * c, a2 = 1.0 - al } end
 
     fun notch sp =
-      let val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
+      let val sp = checked sp
+          val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
       in { b0 = 1.0, b1 = ~2.0 * c, b2 = 1.0,
            a0 = 1.0 + al, a1 = ~2.0 * c, a2 = 1.0 - al } end
 
     fun peakingEq sp =
-      let val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
+      let val sp = checked sp
+          val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
           val amp = ampOf sp
       in { b0 = 1.0 + al * amp, b1 = ~2.0 * c, b2 = 1.0 - al * amp,
            a0 = 1.0 + al / amp, a1 = ~2.0 * c, a2 = 1.0 - al / amp } end
 
     fun lowShelf sp =
-      let val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
+      let val sp = checked sp
+          val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
           val amp = ampOf sp val sq = 2.0 * Math.sqrt amp * al
       in { b0 = amp * ((amp + 1.0) - (amp - 1.0) * c + sq),
            b1 = 2.0 * amp * ((amp - 1.0) - (amp + 1.0) * c),
@@ -138,7 +155,8 @@ struct
            a2 = (amp + 1.0) + (amp - 1.0) * c - sq } end
 
     fun highShelf sp =
-      let val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
+      let val sp = checked sp
+          val w0 = omega sp val c = Math.cos w0 val al = alphaOf sp
           val amp = ampOf sp val sq = 2.0 * Math.sqrt amp * al
       in { b0 = amp * ((amp + 1.0) + (amp - 1.0) * c + sq),
            b1 = ~2.0 * amp * ((amp - 1.0) + (amp + 1.0) * c),
@@ -172,6 +190,9 @@ struct
 
     fun freqResponse ({ b0, b1, b2, a0, a1, a2 } : coeffs) { freq, rate } =
       let
+        val () = if rate <= 0
+                 then raise BadParam "freqResponse: rate must be positive"
+                 else ()
         val w = 2.0 * pi * freq / real rate
         val e1 = C.complex (Math.cos (~w), Math.sin (~w))
         val e2 = C.complex (Math.cos (~2.0 * w), Math.sin (~2.0 * w))
@@ -257,9 +278,13 @@ struct
         if Real.abs s < 1e~12 then h else scaleA (1.0 / s, h)
       end
 
-    (* highpass by spectral inversion of a unity-DC lowpass *)
+    (* highpass by spectral inversion of a unity-DC lowpass; needs a middle
+       tap to put the unit impulse on, hence an odd number of taps *)
     fun highpass { cutoff, taps, window, rate } =
       let
+        val () = if taps < 1 orelse taps mod 2 = 0
+                 then raise BadParam "Fir.highpass: taps must be odd"
+                 else ()
         val lp = lowpass { cutoff = cutoff, taps = taps, window = window, rate = rate }
         val center = (taps - 1) div 2
         fun h i = (if i = center then 1.0 else 0.0) - sub (lp, i)

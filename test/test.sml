@@ -72,6 +72,29 @@ struct
       val () = check "peakingEq boosts center (+6 dB ~ 2x)"
                  (approx 0.02 (2.0, mag pk 1000.0))
 
+      val () = section "Biquad: parameter checks"
+      fun rejects f = (ignore (f ()); false) handle Dsp.BadParam _ => true
+      val designs =
+        [("lowpass", BQ.lowpass), ("highpass", BQ.highpass),
+         ("bandpass", BQ.bandpass), ("notch", BQ.notch),
+         ("peakingEq", BQ.peakingEq), ("lowShelf", BQ.lowShelf),
+         ("highShelf", BQ.highShelf)]
+      fun spec (c, q, r) = { cutoff = c, q = q, gainDb = 6.0, rate = r }
+      val () = List.app
+        (fn (name, design) =>
+           (check (name ^ " rejects out-of-range cutoff, q and rate")
+              (List.all (fn s => rejects (fn () => design (spec s)))
+                 [(30000.0, 0.707, 48000), (24000.0, 0.707, 48000),
+                  (0.0, 0.707, 48000), (~1000.0, 0.707, 48000),
+                  (1000.0, 0.0, 48000), (1000.0, ~0.707, 48000),
+                  (1000.0, 0.707, 0), (1000.0, 0.707, ~48000)]);
+            check (name ^ " accepts a cutoff just inside the range")
+              (List.all (fn s => not (rejects (fn () => design (spec s))))
+                 [(1.0, 0.707, 48000), (23999.0, 0.707, 48000)])))
+        designs
+      val () = check "freqResponse rejects rate 0"
+                 (rejects (fn () => Dsp.freqResponse lp { freq = 100.0, rate = 0 }))
+
       val () = section "Biquad: apply == generic IIR"
       val xsig = Array.fromList [1.0, 2.0, ~1.0, 0.5, 3.0, ~2.0, 0.0, 1.0, 0.25, ~0.75]
       val viaBiquad = Dsp.applyBiquad lp xsig
@@ -122,6 +145,13 @@ struct
       val () = check "highpass symmetric"
                  (List.all (fn i => approx 1e~12 (Array.sub (fhp, i), Array.sub (fhp, 20 - i)))
                            (List.tabulate (21, fn i => i)))
+      fun hpTaps n = Dsp.Fir.highpass
+                       { cutoff = 1000.0, taps = n, window = W.Hamming, rate = 8000 }
+      val () = check "highpass rejects an even or non-positive tap count"
+                 (List.all (fn n => rejects (fn () => hpTaps n)) [40, 4, 2, 0, ~1])
+      val () = checkInt "highpass accepts 1 tap" (1, Array.length (hpTaps 1))
+      val () = check "highpass blocks DC (41 taps)"
+                 (approx 1e~9 (0.0, Array.foldl op+ 0.0 (hpTaps 41)))
       val () = check "applyFir == convolve(taps, sig)"
                  (let val sg = Array.fromList [1.0,2.0,3.0,4.0,5.0]
                   in arrEqArr 1e~12 (Dsp.applyFir flp sg, Dsp.convolve (flp, sg)) end)
