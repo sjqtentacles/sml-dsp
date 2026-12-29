@@ -98,11 +98,12 @@ struct
                     a0 : real, a1 : real, a2 : real }
     type spec = { cutoff : real, q : real, gainDb : real, rate : int }
 
-    (* Reject parameters that give an unstable or NaN filter. Written so that a
-       NaN cutoff or q fails the test too. *)
+    (* Reject parameters that give an unstable or NaN filter. A cutoff of 0 or
+       rate/2 is the all-pass or all-stop limit, whose poles cancel. Written so
+       that a NaN cutoff or q fails the test too. *)
     fun checked (sp as { cutoff, q, rate, ... } : spec) =
       if rate <= 0 then raise BadParam "Biquad: rate must be positive"
-      else if not (cutoff > 0.0 andalso cutoff < real rate / 2.0) then
+      else if not (cutoff >= 0.0 andalso cutoff <= real rate / 2.0) then
         raise BadParam "Biquad: cutoff must be between 0 and rate/2"
       else if not (q > 0.0) then raise BadParam "Biquad: q must be positive"
       else sp

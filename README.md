@@ -81,7 +81,7 @@ The transfer function is
 `len a + len b - 1`); `applyIir`/`applyBiquad` return a signal the same length
 as the input with zero initial state.
 
-The biquad designers raise `BadParam` unless `rate > 0`, `0 < cutoff < rate/2`
+The biquad designers raise `BadParam` unless `rate > 0`, `0 <= cutoff <= rate/2`
 and `q > 0`; `freqResponse` needs `rate > 0`; `Fir.highpass` needs an odd number
 of taps.
 
@@ -178,14 +178,14 @@ examples/
   demo.sml       biquad + FIR + convolution walkthrough
 test/
   harness.sml    shared assertion harness
-  test.sml       canonical window/biquad/FIR/STFT vectors (60 checks)
+  test.sml       canonical window/biquad/FIR/STFT vectors (67 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-60 deterministic checks: hand-computed window vectors (Hann/Hamming/Blackman/
+67 deterministic checks: hand-computed window vectors (Hann/Hamming/Blackman/
 Bartlett at length 5, symmetry); biquad |H| at DC and Nyquist proven exactly
 (lowpass 1/0, highpass 0/1, bandpass 0/0, notch 1/1, peakingEq unity-DC and
 +6 dB ≈ 2× at center); DF2T `apply` cross-checked against the generic

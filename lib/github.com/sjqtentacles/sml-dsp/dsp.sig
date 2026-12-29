@@ -46,7 +46,7 @@ sig
        the quality factor (0.707 ~ Butterworth), `gainDb` the peak/shelf gain
        in decibels (used only by peakingEq/lowShelf/highShelf), `rate` the
        sample rate in Hz. Every designer raises `BadParam` unless `rate > 0`,
-       `0 < cutoff < rate/2` and `q > 0`. *)
+       `0 <= cutoff <= rate/2` and `q > 0`. *)
     type spec = { cutoff : real, q : real, gainDb : real, rate : int }
 
     val lowpass   : spec -> coeffs

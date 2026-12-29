@@ -84,14 +84,28 @@ struct
         (fn (name, design) =>
            (check (name ^ " rejects out-of-range cutoff, q and rate")
               (List.all (fn s => rejects (fn () => design (spec s)))
-                 [(30000.0, 0.707, 48000), (24000.0, 0.707, 48000),
-                  (0.0, 0.707, 48000), (~1000.0, 0.707, 48000),
+                 [(30000.0, 0.707, 48000), (24000.5, 0.707, 48000),
+                  (~0.5, 0.707, 48000), (~1000.0, 0.707, 48000),
                   (1000.0, 0.0, 48000), (1000.0, ~0.707, 48000),
                   (1000.0, 0.707, 0), (1000.0, 0.707, ~48000)]);
             check (name ^ " accepts a cutoff just inside the range")
               (List.all (fn s => not (rejects (fn () => design (spec s))))
                  [(1.0, 0.707, 48000), (23999.0, 0.707, 48000)])))
         designs
+      (* a cutoff of 0 or rate/2 is the limit where every design is a plain gain *)
+      val ramp = Array.tabulate (200, fn i => real (i mod 7) - 2.5)
+      fun gainAt design cutoff k =
+        arrEqArr 1e~9 (Dsp.applyBiquad (design (spec (cutoff, 0.707, 48000))) ramp,
+                       Array.tabulate (200, fn i => k * Array.sub (ramp, i)))
+      val shelf = Math.pow (10.0, 6.0 / 20.0)
+      val () = List.app
+        (fn (name, design, k0, kNyq) =>
+           check (name ^ " with cutoff 0 and rate/2 is a constant gain")
+             (gainAt design 0.0 k0 andalso gainAt design 24000.0 kNyq))
+        [("lowpass", BQ.lowpass, 0.0, 1.0), ("highpass", BQ.highpass, 1.0, 0.0),
+         ("bandpass", BQ.bandpass, 0.0, 0.0), ("notch", BQ.notch, 1.0, 1.0),
+         ("peakingEq", BQ.peakingEq, 1.0, 1.0), ("lowShelf", BQ.lowShelf, 1.0, shelf),
+         ("highShelf", BQ.highShelf, shelf, 1.0)]
       val () = check "freqResponse rejects rate 0"
                  (rejects (fn () => Dsp.freqResponse lp { freq = 100.0, rate = 0 }))
 
