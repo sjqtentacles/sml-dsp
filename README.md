@@ -33,6 +33,7 @@ convolution, short-time Fourier analysis/synthesis).
 
 ```sml
 structure Dsp : sig
+  exception BadParam of string
   structure Window : sig
     datatype kind = Rectangular | Hann | Hamming | Blackman | Bartlett
     val make : kind -> int -> real array
@@ -79,6 +80,10 @@ The transfer function is
 `fftConvolve` and `applyFir` return the full linear convolution (length
 `len a + len b - 1`); `applyIir`/`applyBiquad` return a signal the same length
 as the input with zero initial state.
+
+The biquad designers raise `BadParam` unless `rate > 0`, `0 <= cutoff <= rate/2`
+and `q > 0`; `freqResponse` needs `rate > 0`; `Fir.highpass` needs an odd number
+of taps.
 
 ## Example
 
@@ -173,14 +178,14 @@ examples/
   demo.sml       biquad + FIR + convolution walkthrough
 test/
   harness.sml    shared assertion harness
-  test.sml       canonical window/biquad/FIR/STFT vectors (42 checks)
+  test.sml       canonical window/biquad/FIR/STFT vectors (67 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-42 deterministic checks: hand-computed window vectors (Hann/Hamming/Blackman/
+67 deterministic checks: hand-computed window vectors (Hann/Hamming/Blackman/
 Bartlett at length 5, symmetry); biquad |H| at DC and Nyquist proven exactly
 (lowpass 1/0, highpass 0/1, bandpass 0/0, notch 1/1, peakingEq unity-DC and
 +6 dB ≈ 2× at center); DF2T `apply` cross-checked against the generic
